@@ -7,7 +7,7 @@ import NotebookTreeItem from './NotebookTreeItem.vue';
 const store = useNotesStore();
 const collapsed = ref<Record<string, boolean>>({});
 
-// 트리 로드 완료 후 초기 collapsed 상태 설정 (1회만 실행)
+// 트리 로드 및 재로드 시 지정된 경로만 펼칩니다.
 watch(
     () => store.menuTree,
     (tree) => {
@@ -17,17 +17,17 @@ watch(
         ids.forEach((id) => {
             next[id] = true;
         });
-        if (store.defaultOpenMenuId) expandPath(tree, store.defaultOpenMenuId, next);
+        for (const id of store.defaultExpandedMenuIds) expandPath(tree, id, next);
         collapsed.value = next;
     },
-    { once: true },
+    { immediate: true },
 );
 
-// 초기 문서나 챗봇 출처가 하위 폴더에 있으면 상위 폴더도 함께 펼칩니다.
+// 초기 로딩 이후 메뉴 선택이나 챗봇 출처 이동 시 경로를 펼칩니다.
 watch(
     () => store.selectedMenuId,
     (id) => {
-        if (id) expandPath(store.menuTree, id, collapsed.value);
+        if (id && !store.initializing) expandPath(store.menuTree, id, collapsed.value);
     },
 );
 

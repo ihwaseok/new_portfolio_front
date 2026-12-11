@@ -41,51 +41,71 @@ export const useNotesStore = defineStore('notes', () => {
     );
 
     const defaultOpenMenuId = ref<string | null>(null);
+    const defaultExpandedMenuIds = ref<string[]>([]);
+    const initializing = ref(false);
 
     // 공통코드에서 초기 메뉴·문서를 조회하고 유효한 문서를 엽니다.
     async function init() {
-        selectedMenuId.value = null;
-        selectedNoteId.value = null;
-        menuNotes.value = [];
-        noteContent.value = '';
-        defaultOpenMenuId.value = null;
-        let defaultNoteId = '';
-        let configError: string | null = null;
+        initializing.value = true;
         try {
-            const codes = await fetchCommonCodes('PORTFOLIO');
-            defaultOpenMenuId.value =
-                codes.find((c) => c.CODE === 'DEFAULT_OPEN_MENU_ID')?.CODE_VALUE.trim() || null;
-            defaultNoteId =
-                codes.find((c) => c.CODE === 'DEFAULT_OPEN_NOTE_ID')?.CODE_VALUE.trim() || '';
-        } catch {
-            configError = '초기 페이지 설정을 불러오지 못했습니다. 메뉴에서 문서를 선택해 주세요.';
-        }
-        await loadMenuList();
-        if (error.value) return;
-        if (defaultOpenMenuId.value && findNode(menuTree.value, defaultOpenMenuId.value)) {
-            await selectMenu(defaultOpenMenuId.value);
-            if (error.value) return;
-        }
-        if (defaultNoteId) {
-            // 말단 폴더가 IS_DIR=N으로 반환될 수 있으므로 트리 포함 여부로 폴더를 판별합니다.
-            const folder = findNode(menuTree.value, defaultNoteId);
-            if (folder) {
-                await openFirstDocument(folder);
-            } else {
-                const parentId = defaultNoteId.slice(0, defaultNoteId.lastIndexOf('_'));
-                if (findNode(menuTree.value, parentId)) {
-                    await selectMenu(parentId);
-                    if (
-                        menuNotes.value.some(
-                            (note) => note.MENU_ID === defaultNoteId && isDocument(note),
+            selectedMenuId.value = null;
+            selectedNoteId.value = null;
+            menuNotes.value = [];
+            noteContent.value = '';
+            defaultOpenMenuId.value = null;
+            defaultExpandedMenuIds.value = [];
+            let defaultNoteId = '';
+            let configError: string | null = null;
+            try {
+                const codes = await fetchCommonCodes('PORTFOLIO');
+                defaultExpandedMenuIds.value = [
+                    ...new Set(
+                        (
+                            codes.find((c) => c.CODE === 'DEFAULT_EXPANDED_MENU_IDS')?.CODE_VALUE ||
+                            ''
                         )
-                    ) {
-                        await selectNote(defaultNoteId);
+                            .split(',')
+                            .map((id) => id.trim())
+                            .filter(Boolean),
+                    ),
+                ];
+                defaultOpenMenuId.value =
+                    codes.find((c) => c.CODE === 'DEFAULT_OPEN_MENU_ID')?.CODE_VALUE.trim() || null;
+                defaultNoteId =
+                    codes.find((c) => c.CODE === 'DEFAULT_OPEN_NOTE_ID')?.CODE_VALUE.trim() || '';
+            } catch {
+                configError =
+                    '초기 페이지 설정을 불러오지 못했습니다. 메뉴에서 문서를 선택해 주세요.';
+            }
+            await loadMenuList();
+            if (error.value) return;
+            if (defaultOpenMenuId.value && findNode(menuTree.value, defaultOpenMenuId.value)) {
+                await selectMenu(defaultOpenMenuId.value);
+                if (error.value) return;
+            }
+            if (defaultNoteId) {
+                // 말단 폴더가 IS_DIR=N으로 반환될 수 있으므로 트리 포함 여부로 폴더를 판별합니다.
+                const folder = findNode(menuTree.value, defaultNoteId);
+                if (folder) {
+                    await openFirstDocument(folder);
+                } else {
+                    const parentId = defaultNoteId.slice(0, defaultNoteId.lastIndexOf('_'));
+                    if (findNode(menuTree.value, parentId)) {
+                        await selectMenu(parentId);
+                        if (
+                            menuNotes.value.some(
+                                (note) => note.MENU_ID === defaultNoteId && isDocument(note),
+                            )
+                        ) {
+                            await selectNote(defaultNoteId);
+                        }
                     }
                 }
             }
+            if (configError) error.value = configError;
+        } finally {
+            initializing.value = false;
         }
-        if (configError) error.value = configError;
     }
 
     // 폴더를 제외하고 Markdown 문서인지 확인합니다.
@@ -218,6 +238,8 @@ export const useNotesStore = defineStore('notes', () => {
     return {
         menuTree,
         defaultOpenMenuId,
+        defaultExpandedMenuIds,
+        initializing,
         menuNotes,
         selectedMenuId,
         selectedNoteId,
